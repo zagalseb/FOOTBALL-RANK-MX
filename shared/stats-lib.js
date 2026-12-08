@@ -1358,6 +1358,11 @@ function _formatPlayCore(play, noPlay = false) {
     }
     // eop = no suffix
 
+    // QB kneel-down: "<situation>: <QB> kneels" (+ flags), no yards/spot.
+    if (result === 'kneel') {
+      return `${situation}: ${carrier} kneels${_formatFlags(play)}`
+    }
+
     if (play.fumble_at) {
       return `${situation}: ${carrier} ${gainLoss}${_formatFumbleTail(play)}${_formatFlags(play)}`
     }

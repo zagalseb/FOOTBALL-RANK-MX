@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cover Cero — Review</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:#0d0f12; --bg2:#13161b; --bg3:#1a1e25; --border:#252a33; --border2:#2e3540;
+      --text:#e8eaed; --text2:#8a95a3; --text3:#4a5568;
+      --accent:#3b82f6; --accent-bg:rgba(59,130,246,0.15);
+      --green:#22c55e; --green-bg:rgba(34,197,94,0.12);
+      --red:#ef4444; --red-bg:rgba(239,68,68,0.12);
+      --amber:#f59e0b; --amber-bg:rgba(245,158,11,0.14);
+      --mono:'IBM Plex Mono',monospace; --sans:'IBM Plex Sans',sans-serif;
+    }
+    html, body { height:100%; }
+    body { background:var(--bg); color:var(--text); font-family:var(--sans); font-size:14px; display:flex; flex-direction:column; overflow:hidden; }
+    button, input, select, textarea { font:inherit; color:inherit; }
+    ::-webkit-scrollbar { width:8px; height:8px; }
+    ::-webkit-scrollbar-thumb { background:var(--border2); border-radius:4px; }
+
+    /* ── Header ── */
+    .header { background:var(--bg2); border-bottom:1px solid var(--border); padding:0 20px; height:56px; display:flex; align-items:center; gap:14px; flex-shrink:0; }
+    .logo { font-family:var(--mono); font-size:13px; font-weight:700; letter-spacing:.05em; }
+    .logo span { color:var(--accent); }
+    .divider { width:1px; height:20px; background:var(--border2); }
+    .sub { color:var(--text2); font-size:13px; }
+    .game-select { background:var(--bg3); border:1px solid var(--border2); border-radius:6px; padding:7px 10px; min-width:340px; max-width:520px; cursor:pointer; }
+    .hdr-spacer { flex:1; }
+    .hdr-link { color:var(--text2); text-decoration:none; font-size:13px; padding:6px 10px; border-radius:6px; border:1px solid var(--border); }
+    .hdr-link:hover { color:var(--text); border-color:var(--border2); }
+    .score-pill { font-family:var(--mono); font-size:13px; color:var(--text2); }
+
+    /* ── Layout ── */
+    .main { flex:1; display:grid; grid-template-columns:minmax(0,1fr) 420px; min-height:0; }
+    .detail { overflow-y:auto; padding:22px 28px 60px; }
+    .side { border-left:1px solid var(--border); background:var(--bg2); display:flex; flex-direction:column; min-height:0; }
+
+    /* ── Lista de jugadas (derecha) ── */
+    .side-top { padding:10px 12px; border-bottom:1px solid var(--border); display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .side-top input, .side-top select { background:var(--bg3); border:1px solid var(--border2); border-radius:6px; padding:6px 9px; font-size:13px; }
+    .side-top input { flex:1; min-width:120px; }
+    .side-count { width:100%; font-size:11px; color:var(--text3); font-family:var(--mono); }
+    .plays { flex:1; overflow-y:auto; }
+    .q-sep { position:sticky; top:0; z-index:1; background:var(--bg3); border-bottom:1px solid var(--border); font-family:var(--mono); font-size:11px; font-weight:700; color:var(--text2); padding:5px 12px; letter-spacing:.06em; }
+    .play { display:grid; grid-template-columns:44px minmax(0,1fr); gap:8px; padding:9px 12px 9px 8px; border-bottom:1px solid var(--border); cursor:pointer; border-left:3px solid transparent; }
+    .play:hover { background:var(--bg3); }
+    .play.active { background:var(--accent-bg); border-left-color:var(--accent); }
+    .play.dirty .p-seq::after { content:' •'; color:var(--amber); }
+    .p-seq { font-family:var(--mono); font-size:11px; color:var(--text3); text-align:right; padding-top:2px; }
+    .p-meta { display:flex; gap:6px; align-items:center; font-size:11px; color:var(--text2); font-family:var(--mono); margin-bottom:3px; flex-wrap:wrap; }
+    .p-team { font-weight:700; padding:0 5px; border-radius:3px; }
+    .p-desc { font-size:12.5px; line-height:1.35; color:var(--text); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+    .p-yds { margin-left:auto; font-weight:700; }
+    .pos { color:var(--green); } .neg { color:var(--red); }
+    .tag { font-family:var(--mono); font-size:10px; font-weight:700; padding:1px 6px; border-radius:3px; background:var(--bg3); border:1px solid var(--border2); color:var(--text2); }
+    .tag.RUSH { color:#60a5fa; border-color:rgba(96,165,250,.4); }
+    .tag.PASS { color:#a78bfa; border-color:rgba(167,139,250,.4); }
+    .tag.KICK, .tag.PUNT, .tag.PAT_TRY { color:#fbbf24; border-color:rgba(251,191,36,.4); }
+    .tag.PENALTY { color:#f87171; border-color:rgba(248,113,113,.4); }
+    .tag.td { color:var(--green); border-color:rgba(34,197,94,.5); }
+    .tag.noplay { color:var(--red); border-color:rgba(239,68,68,.5); }
+
+    /* ── Detalle (izquierda) ── */
+    .d-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+    .d-seq { font-family:var(--mono); font-size:22px; font-weight:700; }
+    .d-nav { margin-left:auto; display:flex; gap:6px; }
+    .btn { background:var(--bg3); border:1px solid var(--border2); border-radius:6px; padding:6px 12px; cursor:pointer; font-size:13px; font-weight:500; }
+    .btn:hover:not(:disabled) { border-color:var(--text3); }
+    .btn:disabled { opacity:.4; cursor:default; }
+    .btn--primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+    .btn--warn { background:var(--amber-bg); border-color:rgba(245,158,11,.5); color:var(--amber); }
+    .d-desc { font-size:16px; line-height:1.5; padding:14px 16px; background:var(--bg2); border:1px solid var(--border); border-radius:8px; margin-bottom:16px; }
+    .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-bottom:22px; }
+    .card { background:var(--bg2); border:1px solid var(--border); border-radius:8px; padding:10px 12px; }
+    .card-l { font-size:10.5px; text-transform:uppercase; letter-spacing:.07em; color:var(--text3); font-weight:600; margin-bottom:4px; }
+    .card-v { font-family:var(--mono); font-size:16px; font-weight:700; }
+    .sec-title { display:flex; align-items:center; gap:10px; font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--text2); font-weight:700; margin:20px 0 8px; }
+    .sec-title::after { content:''; flex:1; height:1px; background:var(--border); }
+    .fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:24px; }
+    .field { display:grid; grid-template-columns:150px minmax(0,1fr); gap:10px; padding:7px 0; border-bottom:1px solid var(--border); align-items:start; }
+    .field.changed { background:var(--amber-bg); margin:0 -8px; padding:7px 8px; border-radius:4px; }
+    .f-key { font-family:var(--mono); font-size:12px; color:var(--text2); word-break:break-all; padding-top:3px; }
+    .f-val { font-size:13px; word-break:break-word; }
+    .f-val .null { color:var(--text3); font-style:italic; }
+    .f-val .json { font-family:var(--mono); font-size:11.5px; color:var(--text2); white-space:pre-wrap; }
+    .f-val input, .f-val select, .f-val textarea { width:100%; background:var(--bg3); border:1px solid var(--border2); border-radius:5px; padding:5px 8px; font-size:13px; }
+    .f-val textarea { font-family:var(--mono); font-size:12px; min-height:64px; resize:vertical; }
+    .f-val .ro { color:var(--text3); font-family:var(--mono); font-size:12px; }
+    .f-err { color:var(--red); font-size:11px; margin-top:3px; }
+    .f-hint { color:var(--text3); font-size:11px; margin-top:3px; font-family:var(--mono); }
+    .spot { display:flex; gap:6px; align-items:center; }
+    .spot-teams { display:flex; gap:4px; }
+    .spot-team { font-family:var(--mono); font-size:12px; font-weight:700; padding:5px 10px; border-radius:5px; border:1px solid var(--border2); background:var(--bg3); color:var(--text2); cursor:pointer; }
+    .spot-team:hover { border-color:var(--text3); }
+    .f-val .spot-yd { width:72px; font-family:var(--mono); text-align:center; }
+    .spot-clear { background:none; border:none; color:var(--text3); cursor:pointer; font-size:16px; padding:0 4px; }
+    .spot-clear:hover { color:var(--red); }
+    .add-field { display:flex; gap:8px; margin-top:12px; }
+    .add-field input { background:var(--bg3); border:1px solid var(--border2); border-radius:5px; padding:5px 8px; font-size:13px; }
+    details.raw { margin-top:24px; }
+    details.raw summary { cursor:pointer; color:var(--text2); font-size:12px; }
+    details.raw pre { margin-top:8px; background:var(--bg2); border:1px solid var(--border); border-radius:8px; padding:12px; font-family:var(--mono); font-size:11.5px; color:var(--text2); overflow:auto; max-height:420px; }
+    .empty { color:var(--text2); padding:60px 20px; text-align:center; }
+    .status { font-size:12px; font-family:var(--mono); }
+    .status.ok { color:var(--green); } .status.err { color:var(--red); } .status.busy { color:var(--amber); }
+    .kbd { font-family:var(--mono); font-size:10.5px; color:var(--text3); }
+
+    /* ── Modal de confirmación ── */
+    .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:50; }
+    .modal { background:var(--bg2); border:1px solid var(--border2); border-radius:10px; padding:20px; width:min(620px,92vw); max-height:80vh; overflow:auto; }
+    .modal h3 { font-size:15px; margin-bottom:6px; }
+    .modal p { color:var(--text2); font-size:13px; margin-bottom:12px; }
+    .diff { width:100%; border-collapse:collapse; font-family:var(--mono); font-size:12px; margin-bottom:16px; }
+    .diff td, .diff th { border-bottom:1px solid var(--border); padding:6px; text-align:left; vertical-align:top; word-break:break-word; }
+    .diff th { color:var(--text3); font-weight:600; font-size:11px; }
+    .diff .old { color:var(--red); } .diff .new { color:var(--green); }
+    .modal-actions { display:flex; justify-content:flex-end; gap:8px; }
+
+    @media (max-width:900px) {
+      body { overflow:auto; }
+      .main { grid-template-columns:1fr; }
+      .side { border-left:none; border-top:1px solid var(--border); max-height:60vh; }
+      .fields { grid-template-columns:1fr; }
+      .game-select { min-width:0; flex:1; }
+      .header { flex-wrap:wrap; height:auto; padding:8px 12px; }
+    }
+  </style>
+</head>
+<body>
+  <script type="module" src="../../shared/supabase/auth_gate.js"></script>
+
+  <header class="header">
+    <div class="logo">COVER<span>CERO</span></div>
+    <div class="divider"></div>
+    <div class="sub">Review</div>
+    <select class="game-select" id="game-select"><option value="">Cargando partidos…</option></select>
+    <span class="score-pill" id="score-pill"></span>
+    <div class="hdr-spacer"></div>
+    <span class="status" id="status"></span>
+    <a class="hdr-link" href="games.html">← Partidos</a>
+  </header>
+
+  <div class="main">
+    <section class="detail" id="detail"><div class="empty">Selecciona un partido.</div></section>
+    <aside class="side">
+      <div class="side-top">
+        <input id="search" type="search" placeholder="Buscar (jugador, texto, #seq)…">
+        <select id="type-filter"><option value="">Todos los tipos</option></select>
+        <div class="side-count" id="side-count"></div>
+      </div>
+      <div class="plays" id="plays"></div>
+    </aside>
+  </div>
+
+  <div id="modal-root"></div>
+
+  <script type="module">
+    import { SUPABASE_URL as SB_URL, SUPABASE_HEADERS as SB_HEADERS } from '../../shared/supabase/supabase_config.js'
+    import { getAuthHeaders } from '../../shared/supabase/auth_client.js'
+    import { withSlug, gameUrlRef, readGameRef, resolveGameRef } from '../../shared/game-ref.js'
+    import { formatPlay, flagOutcome, playerShortLabel, getGameTemporada, filterRosterBySeason } from '../../shared/stats-lib.js'
+
+    // Columnas propias de la tabla plays (lo demás vive en play_data, igual que
+    // _MAIN_KEYS / _buildPlayRow de engine.js). id/game_id/seq/submitted_at no se editan aquí.
+    const MAIN_KEYS = ['seq','play_type','quarter','clock','possession','field_pos','down','distance',
+                       'score_home','score_away','yardline_100','net_yards','result','submitted_at']
+    // yardline_100 no se edita: se recalcula desde field_pos + possession.
+    const READ_ONLY = new Set(['id','game_id','seq','submitted_at','created_at','updated_at','yardline_100'])
+
+    const $ = id => document.getElementById(id)
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+
+    let games = []
+    let game = null
+    let rows = []            // filas tal cual vienen de Supabase (play_data anidado)
+    let idx = -1             // índice en rows de la jugada seleccionada
+    let editing = false
+    let draft = null         // { main:{}, data:{} } valores editados (strings de los inputs)
+    let errors = {}
+    let rosterByTeam = {}    // { abreviatura: [players de la temporada del partido] }
+
+    // ── Fetch ────────────────────────────────────────────────────────────────
+    async function sbFetch(path) {
+      const res = await fetch(`${SB_URL}/rest/v1/${path}`, { headers: SB_HEADERS })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      return res.json()
+    }
+
+    function setStatus(text, kind = '') {
+      const el = $('status'); el.textContent = text; el.className = 'status ' + kind
+    }
+
+    function fmtWeek(w) {
+      if (!w) return '—'
+      return ({ QF:'Cuartos', SF:'Semis', F:'Final', TEST:'TEST' })[w] || `Sem ${w}`
+    }
+    function gameLabel(g) {
+      const a = g.away?.abreviatura || g.away?.nombre_corto || '?'
+      const h = g.home?.abreviatura || g.home?.nombre_corto || '?'
+      const d = g.kickoff ? new Date(g.kickoff).toLocaleDateString('es-MX', { day:'numeric', month:'short' }) : ''
+      const sc = (g.score_away != null && g.score_home != null) ? `  ${g.score_away}-${g.score_home}` : ''
+      return `${a} @ ${h}${sc}${d ? ' · ' + d : ''}${g.status ? ' · ' + g.status : ''}`
+    }
+
+    async function loadGames() {
+      const teamF = 'nombre_corto,abreviatura,color_principal,color_texto'
+      games = await withSlug(sbFetch, s =>
+        `games?select=*${s},` +
+        `home:home_team_id(${teamF}),away:away_team_id(${teamF})&order=kickoff.desc.nullslast`)
+      const groups = new Map()
+      for (const g of games) {
+        const k = fmtWeek(g.semana)
+        if (!groups.has(k)) groups.set(k, [])
+        groups.get(k).push(g)
+      }
+      const sel = $('game-select')
+      sel.innerHTML = '<option value="">— Selecciona un partido —</option>' +
+        [...groups].map(([k, gs]) => `<optgroup label="${esc(k)}">${gs.map(g =>
+          `<option value="${esc(g.id)}">${esc(gameLabel(g))}</option>`).join('')}</optgroup>`).join('')
+    }
+
+    async function openGame(id, { keepSeq = null } = {}) {
+      game = games.find(g => g.id === id) || null
+      $('game-select').value = id || ''
+      rows = []; idx = -1; editing = false; draft = null
+      renderList(); renderDetail()
+      if (!game) { $('score-pill').textContent = ''; return }
+      setStatus('Cargando jugadas…', 'busy')
+      try {
+        const [pl, roster] = await Promise.all([
+          sbFetch(`plays?select=*&game_id=eq.${encodeURIComponent(id)}&order=seq.asc`),
+          sbFetch(`players?select=id,team_id,number,nombre,apellido,position,temporada&team_id=in.(${game.home_team_id},${game.away_team_id})&order=number.asc`).catch(() => []),
+        ])
+        rows = pl
+        const temporada = getGameTemporada(game)
+        rosterByTeam = {}
+        for (const [side, tid] of [['home', game.home_team_id], ['away', game.away_team_id]]) {
+          const abbr = game[side]?.abreviatura
+          if (abbr) rosterByTeam[abbr] = filterRosterBySeason(roster.filter(p => p.team_id === tid), temporada)
+        }
+        setStatus(`${rows.length} jugadas`, '')
+      } catch (e) {
+        setStatus('Error al cargar jugadas: ' + e.message, 'err'); rows = []
+      }
+      $('score-pill').textContent = (game.score_away != null) ? `${game.away?.abreviatura} ${game.score_away} – ${game.score_home} ${game.home?.abreviatura}` : ''
+      const url = new URL(location.href)
+      url.searchParams.delete('game_id'); url.searchParams.set('game', gameUrlRef(game))
+      if (keepSeq == null) keepSeq = Number(url.searchParams.get('seq'))
+      history.replaceState(null, '', url)
+      fillTypeFilter()
+      const start = rows.findIndex(r => r.seq === keepSeq)
+      select(start >= 0 ? start : (rows.length ? 0 : -1))
+    }
+
+    // ── Helpers de jugada ───────────────────────────────────────────────────
+    const flat = r => ({ ...(r.play_data || {}), ...Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'play_data')) })
+    function describe(r) {
+      try { return formatPlay(flat(r)) } catch { return r.result || r.play_type || '' }
+    }
+    function isNoPlay(r) { try { return !!flagOutcome(flat(r))?.voided } catch { return false } }
+    function fmtClock(c) {
+      if (c == null || c === '') return '—'
+      if (typeof c === 'number') return `${Math.floor(c / 60)}:${String(c % 60).padStart(2, '0')}`
+      return String(c)
+    }
+    function fmtDown(r) {
+      if (!r.down) return '—'
+      const ord = ['', '1st', '2nd', '3rd', '4th'][r.down] || `${r.down}th`
+      return `${ord} & ${r.distance ?? '?'}`
+    }
+    const fmtPos = p => (p && typeof p === 'object') ? `${p.team ?? ''} ${p.yard ?? ''}`.trim() : (p ?? '—')
+    function teamStyle(abbr) {
+      const t = [game?.home, game?.away].find(t => t?.abreviatura === abbr)
+      if (!t?.color_principal) return 'background:var(--bg3)'
+      return `background:${t.color_principal};color:${t.color_texto || '#fff'}`
+    }
+    function isPlayerRef(v) { return v && typeof v === 'object' && !Array.isArray(v) && ('number' in v || 'apellido' in v) }
+    // ── Jugadores en una sola línea ────────────────────────────────────────
+    // Formato del input: "#22 J. Pérez — BOR". Se acepta también "22", "#22",
+    // "BOR 22" o varios separados por coma (campos que son lista de jugadores).
+    // Al guardar se arma el mismo objeto que escribe wizard.js:
+    // { player_id?, number, nombre, apellido, position }.
+    const teamAbbrs = () => [game?.away?.abreviatura, game?.home?.abreviatura].filter(Boolean)
+    function teamOfRef(ref) {
+      if (!ref) return null
+      for (const [abbr, ps] of Object.entries(rosterByTeam)) {
+        if (ref.player_id && ps.some(p => p.id === ref.player_id)) return abbr
+      }
+      for (const [abbr, ps] of Object.entries(rosterByTeam)) {
+        if (ps.some(p => p.number === ref.number && (p.apellido || '') === (ref.apellido || ''))) return abbr
+      }
+      return null
+    }
+    function playerLine(ref) {
+      if (!ref) return ''
+      const t = teamOfRef(ref)
+      return `${playerShortLabel(ref)}${t ? ' — ' + t : ''}`
+    }
+    const rosterLine = (p, abbr) => `${playerShortLabel(p)} — ${abbr}`
+    const refFromRoster = p => ({ ...(p.id ? { player_id: p.id } : {}), number: p.number, nombre: p.nombre || '', apellido: p.apellido || '', position: p.position || '' })
+
+    function isPlayerField(k, orig) {
+      if (isPlayerRef(orig)) return 'one'
+      if (Array.isArray(orig) && orig.length && orig.every(isPlayerRef)) return 'many'
+      if ((orig === null || orig === undefined) && /_by$/.test(k)) return 'one'
+      return null
+    }
+
+    // Un pedazo de texto → { ok, v } con el jugador resuelto. preferTeam desempata
+    // cuando el mismo número existe en los dos equipos.
+    function parseOnePlayer(text, preferTeam) {
+      const t = text.trim()
+      if (!t) return { ok: true, v: null }
+      for (const [abbr, ps] of Object.entries(rosterByTeam)) {
+        const hit = ps.find(p => rosterLine(p, abbr) === t)
+        if (hit) return { ok: true, v: refFromRoster(hit), team: abbr }
+      }
+      const m = t.match(/^(?:([A-Za-z0-9]{2,6})\s+)?#?(\d{1,2})\b(?:.*?—\s*([A-Za-z0-9]{2,6}))?\s*$/)
+      if (!m) {
+        // Solo nombre/apellido: vale si coincide con un único jugador.
+        const q = t.toLowerCase()
+        const hits = Object.entries(rosterByTeam).flatMap(([abbr, ps]) => ps
+          .filter(p => [p.nombre, p.apellido].filter(Boolean).join(' ').toLowerCase().includes(q)).map(p => [abbr, p]))
+        if (hits.length === 1) return { ok: true, v: refFromRoster(hits[1 - 1][1]), team: hits[0][0] }
+        if (hits.length > 1) return { ok: false, err: `"${t}" coincide con ${hits.length} jugadores; elige de la lista.` }
+        return { ok: false, err: `No encuentro "${t}". Usa #número (p. ej. #22) o elige de la lista.` }
+      }
+      const num = Number(m[2])
+      const forced = (m[1] || m[3] || '').toUpperCase()
+      if (forced && !teamAbbrs().includes(forced)) return { ok: false, err: `Equipo "${forced}" no es ${teamAbbrs().join(' ni ')}` }
+      const order = forced ? [forced] : [preferTeam, ...teamAbbrs()].filter((x, i, a) => x && a.indexOf(x) === i)
+      for (const abbr of order) {
+        const hits = (rosterByTeam[abbr] || []).filter(p => p.number === num)
+        if (hits.length === 1) return { ok: true, v: refFromRoster(hits[0]), team: abbr }
+        if (hits.length > 1) return { ok: false, err: `Hay ${hits.length} jugadores #${num} en ${abbr}; elige de la lista.` }
+      }
+      return { ok: true, v: { number: num, nombre: '', apellido: '', position: '' }, team: forced || null, notInRoster: true }
+    }
+
+    function parsePlayerField(kind, text, orig) {
+      const prefer = teamOfRef(Array.isArray(orig) ? orig[0] : orig) || rows[idx]?.possession
+      if (kind === 'one') return parseOnePlayer(text, prefer)
+      const parts = text.split(',').map(s => s.trim()).filter(Boolean)
+      if (!parts.length) return { ok: true, v: null }
+      const out = []
+      for (const part of parts) {
+        const p = parseOnePlayer(part, prefer)
+        if (!p.ok) return p
+        out.push(p.v)
+      }
+      return { ok: true, v: out }
+    }
+
+    // ── Spots (equipo + yarda) ─────────────────────────────────────────────
+    // Mismos campos que _calcAllAbsYards de engine.js: field_pos, *_at, *_los, *_pos.
+    // Se editan como "BOR 35"; yardline_100 y los *_abs se recalculan solos al
+    // guardar. net_yards NO se toca: las yardas se cambian a mano si hace falta.
+    const isSpotKey = k => k === 'field_pos' || /(_at|_los|_pos)$/.test(k)
+    const isSpotVal = v => v && typeof v === 'object' && !Array.isArray(v) && 'team' in v && 'yard' in v
+    const isSpotField = (k, orig) => isSpotKey(k) && (orig == null || isSpotVal(orig))
+    const isAbsKey = k => /_abs$/.test(k) && isSpotKey(k.slice(0, -4))
+    const spotText = v => isSpotVal(v) ? `${v.team} ${v.yard}` : ''
+    const homeName = r => r?.play_data?.teams?.home?.name || game?.home?.abreviatura
+    const absOf = (r, pos) => pos.team === homeName(r) ? pos.yard : 100 - pos.yard
+
+    function parseSpot(text, orig) {
+      const t = text.trim()
+      if (!t) return { ok: true, v: null }
+      if (t.startsWith('?')) return { ok: false, err: 'Elige el equipo' }
+      if (/^[A-Za-z0-9]+$/.test(t) && !/^\d+$/.test(t)) return { ok: false, err: 'Falta la yarda' }
+      const m = t.match(/^([A-Za-z0-9]+)\s+(\d{1,2})$/)
+      if (!m) return { ok: false, err: 'Formato: EQUIPO YARDA (p. ej. BOR 35)' }
+      const team = m[1].toUpperCase(), yard = Number(m[2])
+      if (!teamAbbrs().includes(team)) return { ok: false, err: `Equipo debe ser ${teamAbbrs().join(' o ')}` }
+      if (yard < 0 || yard > 50) return { ok: false, err: 'La yarda va de 0 a 50' }
+      if (isSpotVal(orig) && orig.team === team && orig.yard === yard) return { ok: true, v: orig }
+      return { ok: true, v: { ...(isSpotVal(orig) ? orig : {}), team, yard } }
+    }
+
+    // Parse de cualquier campo: spot o jugador si aplica, si no por tipo del original.
+    function parseField(k, text, orig) {
+      if (isSpotField(k, orig)) return parseSpot(text, orig)
+      const kind = isPlayerField(k, orig)
+      if (kind) {
+        const p = parsePlayerField(kind, text, orig)
+        if (!p.ok) return p
+        // Mismo jugador que ya estaba (número + nombre): se conserva el objeto
+        // original tal cual, para no marcar cambios que no son.
+        const sameRef = (a, b) => a && b && a.number === b.number && (a.apellido || '') === (b.apellido || '') && (a.nombre || '') === (b.nombre || '')
+        if (kind === 'one') return { ok: true, v: sameRef(p.v, orig) ? orig : p.v }
+        if (Array.isArray(p.v) && Array.isArray(orig)) return { ok: true, v: p.v.map((r, i) => sameRef(r, orig[i]) ? orig[i] : r) }
+        return p
+      }
+      return parseInput(text, orig)
+    }
+
+    function playerHint(k, text, orig) {
+      const kind = isPlayerField(k, orig); if (!kind) return ''
+      const p = parsePlayerField(kind, text, orig)
+      if (!p.ok) return `<span style="color:var(--red)">${esc(p.err)}</span>`
+      if (p.v == null) return 'sin jugador (null)'
+      const list = Array.isArray(p.v) ? p.v : [p.v]
+      return list.map(r => {
+        const full = [r.nombre, r.apellido].filter(Boolean).join(' ')
+        const t = teamOfRef(r)
+        return `#${r.number}${full ? ' ' + esc(full) : ''}${r.position ? ' · ' + esc(r.position) : ''}${t ? ' · ' + t : ''}${!full && !t ? ' <span style="color:var(--amber)">(no está en el roster)</span>' : ''}`
+      }).join(', ')
+    }
+
+    function isPosRef(v) { return v && typeof v === 'object' && !Array.isArray(v) && 'yard' in v && 'team' in v && Object.keys(v).length <= 3 }
+
+    function prettyValue(v) {
+      if (v === null || v === undefined || v === '') return '<span class="null">null</span>'
+      if (typeof v === 'boolean') return v ? '✔ true' : '✘ false'
+      if (isPlayerRef(v)) return esc(playerShortLabel(v))
+      if (isPosRef(v)) return esc(fmtPos(v))
+      if (Array.isArray(v) && v.length && v.every(isPlayerRef)) return esc(v.map(playerShortLabel).join(', '))
+      if (typeof v === 'object') return `<span class="json">${esc(JSON.stringify(v, null, 1))}</span>`
+      return esc(v)
+    }
+
+    // ── Lista derecha ───────────────────────────────────────────────────────
+    function fillTypeFilter() {
+      const types = [...new Set(rows.map(r => r.play_type).filter(Boolean))].sort()
+      const sel = $('type-filter'), cur = sel.value
+      sel.innerHTML = '<option value="">Todos los tipos</option>' + types.map(t => `<option>${esc(t)}</option>`).join('')
+      sel.value = types.includes(cur) ? cur : ''
+    }
+
+    function visibleIdx() {
+      const q = $('search').value.trim().toLowerCase()
+      const t = $('type-filter').value
+      const out = []
+      rows.forEach((r, i) => {
+        if (t && r.play_type !== t) return
+        if (q) {
+          const hay = q.startsWith('#') ? String(r.seq) === q.slice(1)
+            : (describe(r) + ' ' + JSON.stringify(r.play_data || {})).toLowerCase().includes(q)
+          if (!hay) return
+        }
+        out.push(i)
+      })
+      return out
+    }
+
+    function renderList() {
+      const el = $('plays')
+      if (!game) { el.innerHTML = ''; $('side-count').textContent = ''; return }
+      const vis = visibleIdx()
+      $('side-count').textContent = `${vis.length} de ${rows.length} jugadas · ↑/↓ o J/K para moverte`
+      let lastQ = null, html = ''
+      for (const i of vis) {
+        const r = rows[i]
+        if (r.quarter !== lastQ) { lastQ = r.quarter; html += `<div class="q-sep">${r.quarter > 4 ? 'OT' + (r.quarter - 4) : 'Q' + (r.quarter ?? '?')}</div>` }
+        const ny = r.net_yards
+        const yds = (ny == null || isNoPlay(r)) ? '' : `<span class="p-yds ${ny > 0 ? 'pos' : ny < 0 ? 'neg' : ''}">${ny > 0 ? '+' : ''}${ny}</span>`
+        const td = r.play_data?.touchdown ? '<span class="tag td">TD</span>' : ''
+        const np = isNoPlay(r) ? '<span class="tag noplay">NO PLAY</span>' : ''
+        html += `<div class="play${i === idx ? ' active' : ''}${(i === idx && editing && hasChanges()) ? ' dirty' : ''}" data-i="${i}">
+          <div class="p-seq">${esc(r.seq)}</div>
+          <div>
+            <div class="p-meta">
+              <span class="p-team" style="${teamStyle(r.possession)}">${esc(r.possession || '—')}</span>
+              <span>${esc(fmtClock(r.clock))}</span><span>${esc(fmtDown(r))}</span>
+              <span class="tag ${esc(r.play_type)}">${esc(r.play_type || '?')}</span>${td}${np}${yds}
+            </div>
+            <div class="p-desc">${esc(describe(r))}</div>
+          </div></div>`
+      }
+      el.innerHTML = html || '<div class="empty">Sin jugadas.</div>'
+    }
+
+    function scrollActiveIntoView() {
+      const a = $('plays').querySelector('.play.active')
+      if (a) a.scrollIntoView({ block: 'nearest' })
+    }
+
+    // ── Selección y navegación ──────────────────────────────────────────────
+    function select(i) {
+      if (editing && hasChanges() && !confirm('Hay cambios sin guardar en esta jugada. ¿Descartarlos?')) return false
+      idx = i; editing = false; draft = null; errors = {}
+      renderList(); renderDetail(); scrollActiveIntoView()
+      if (rows[idx]) {
+        const url = new URL(location.href); url.searchParams.set('seq', rows[idx].seq); history.replaceState(null, '', url)
+      }
+      return true
+    }
+    function step(delta) {
+      const vis = visibleIdx(); if (!vis.length) return
+      const pos = vis.indexOf(idx)
+      const next = pos < 0 ? vis[0] : vis[Math.min(vis.length - 1, Math.max(0, pos + delta))]
+      if (next !== idx) select(next)
+    }
+
+    // ── Edición ─────────────────────────────────────────────────────────────
+    function toInput(v) {
+      if (v === null || v === undefined) return ''
+      if (typeof v === 'object') return JSON.stringify(v, null, 2)
+      return String(v)
+    }
+    // Convierte el texto del input al tipo del valor original.
+    function parseInput(text, orig) {
+      const t = text.trim()
+      if (t === '') return { ok: true, v: null }
+      if (typeof orig === 'boolean') return { ok: true, v: t === 'true' }
+      if (typeof orig === 'number') { const n = Number(t); return Number.isFinite(n) ? { ok: true, v: n } : { ok: false, err: 'Debe ser número' } }
+      if (orig && typeof orig === 'object') { try { return { ok: true, v: JSON.parse(t) } } catch { return { ok: false, err: 'JSON inválido' } } }
+      if (orig === null || orig === undefined) {
+        if (/^-?\d+(\.\d+)?$/.test(t)) return { ok: true, v: Number(t) }
+        if (t === 'true' || t === 'false') return { ok: true, v: t === 'true' }
+        if (/^[\[{]/.test(t)) { try { return { ok: true, v: JSON.parse(t) } } catch { return { ok: false, err: 'JSON inválido' } } }
+      }
+      return { ok: true, v: text }
+    }
+    const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+
+    function startEdit() {
+      const r = rows[idx]; if (!r) return
+      editing = true; errors = {}
+      draft = { main: {}, data: {} }
+      for (const k of MAIN_KEYS) if (!READ_ONLY.has(k)) draft.main[k] = isSpotField(k, r[k]) ? spotText(r[k]) : toInput(r[k])
+      for (const [k, v] of Object.entries(r.play_data || {})) {
+        if (isAbsKey(k)) continue   // derivado: se recalcula al guardar
+        const kind = isPlayerField(k, v)
+        draft.data[k] = isSpotField(k, v) ? spotText(v)
+          : kind === 'one' ? playerLine(v) : kind === 'many' ? v.map(playerLine).join(', ') : toInput(v)
+      }
+      renderDetail(); renderList()
+    }
+
+    // → { main:{k:v}, data:{...play_data completo}, diff:[{scope,k,old,new}], errors }
+    function computeChanges() {
+      const r = rows[idx]; const out = { main: {}, data: {}, diff: [], errors: {} }
+      if (!r || !draft) return out
+      for (const [k, text] of Object.entries(draft.main)) {
+        const p = parseField(k, text, r[k])
+        if (!p.ok) { out.errors['m.' + k] = p.err; continue }
+        if (!same(p.v, r[k])) { out.main[k] = p.v; out.diff.push({ scope: 'col', k, old: r[k], new: p.v }) }
+      }
+      const orig = r.play_data || {}
+      out.data = { ...orig }   // los *_abs y lo no editado se conservan
+      for (const [k, text] of Object.entries(draft.data)) {
+        if (text === undefined) {
+          delete out.data[k]
+          if (k in orig) out.diff.push({ scope: 'data', k, old: orig[k], new: '(eliminado)' })
+          if (isSpotKey(k) && (k + '_abs') in orig) delete out.data[k + '_abs']
+          continue
+        }
+        const p = parseField(k, text, orig[k])
+        if (!p.ok) { out.errors['d.' + k] = p.err; continue }
+        out.data[k] = p.v
+        if (!same(p.v, orig[k])) out.diff.push({ scope: 'data', k, old: orig[k], new: p.v })
+      }
+
+      // ── Derivados automáticos (no se tocan net_yards ni otras yardas) ──
+      // *_abs de cada spot de play_data que cambió (misma regla que _calcAllAbsYards).
+      for (const k of Object.keys(out.data)) {
+        if (!isSpotKey(k) || !isSpotVal(out.data[k]) || same(out.data[k], orig[k])) continue
+        const absK = k + '_abs', nv = absOf(r, out.data[k])
+        if (out.data[absK] !== nv) { out.diff.push({ scope: 'data', k: absK, old: orig[absK], new: nv, auto: true }); out.data[absK] = nv }
+      }
+      for (const k of Object.keys(orig)) {   // spot que quedó en null → su _abs también
+        if (isSpotKey(k) && isSpotVal(orig[k]) && out.data[k] == null && (k + '_abs') in out.data && out.data[k + '_abs'] != null) {
+          out.diff.push({ scope: 'data', k: k + '_abs', old: orig[k + '_abs'], new: null, auto: true }); out.data[k + '_abs'] = null
+        }
+      }
+      // yardline_100 (columna) desde field_pos + possession, como calcYardline100 de engine.js.
+      if ('field_pos' in out.main || 'possession' in out.main) {
+        const fp = 'field_pos' in out.main ? out.main.field_pos : r.field_pos
+        const poss = 'possession' in out.main ? out.main.possession : r.possession
+        const yl = isSpotVal(fp) ? (poss === homeName(r) ? 100 - absOf(r, fp) : absOf(r, fp)) : null
+        if (yl !== r.yardline_100) { out.main.yardline_100 = yl; out.diff.push({ scope: 'col', k: 'yardline_100', old: r.yardline_100, new: yl, auto: true }) }
+      }
+      if ('field_pos' in out.main && 'field_pos_abs' in orig) {
+        const nv = isSpotVal(out.main.field_pos) ? absOf(r, out.main.field_pos) : null
+        if (nv !== orig.field_pos_abs) { out.data.field_pos_abs = nv; out.diff.push({ scope: 'data', k: 'field_pos_abs', old: orig.field_pos_abs, new: nv, auto: true }) }
+      }
+      return out
+    }
+    function hasChanges() { return editing && computeChanges().diff.length > 0 }
+
+    function reviewSave() {
+      const ch = computeChanges()
+      errors = ch.errors
+      if (Object.keys(ch.errors).length) { renderDetail(); setStatus('Corrige los campos marcados', 'err'); return }
+      if (!ch.diff.length) { setStatus('Sin cambios', ''); return }
+      const r = rows[idx]
+      const fmt = v => typeof v === 'string' ? v
+        : isSpotVal(v) ? spotText(v)
+        : isPlayerRef(v) ? playerLine(v)
+        : (Array.isArray(v) && v.length && v.every(isPlayerRef)) ? v.map(playerLine).join(', ')
+        : JSON.stringify(v)
+      $('modal-root').innerHTML = `<div class="modal-bg" id="mbg"><div class="modal">
+        <h3>Guardar cambios en la jugada #${esc(r.seq)}</h3>
+        <p>${esc(gameLabel(game))}. Esto modifica la fila en la base de datos (tabla plays). Las stats del viewer se recalculan con el nuevo dato.</p>
+        <table class="diff"><tr><th>Campo</th><th>Antes</th><th>Después</th></tr>
+        ${ch.diff.map(d => `<tr><td>${d.scope === 'data' ? 'play_data.' : ''}${esc(d.k)}${d.auto ? ' <span style="color:var(--text3)">(auto)</span>' : ''}</td><td class="old">${esc(fmt(d.old))}</td><td class="new">${esc(fmt(d.new))}</td></tr>`).join('')}
+        </table>
+        <div class="modal-actions"><button class="btn" id="m-cancel">Cancelar</button><button class="btn btn--primary" id="m-ok">Guardar en Supabase</button></div>
+      </div></div>`
+      $('m-cancel').onclick = () => { $('modal-root').innerHTML = '' }
+      $('mbg').onclick = e => { if (e.target.id === 'mbg') $('modal-root').innerHTML = '' }
+      $('m-ok').onclick = () => { $('modal-root').innerHTML = ''; save(ch) }
+    }
+
+    async function save(ch) {
+      const r = rows[idx]
+      const body = { ...ch.main }
+      const dataChanged = ch.diff.some(d => d.scope === 'data')
+      if (dataChanged) body.play_data = ch.data
+      setStatus('Guardando…', 'busy')
+      try {
+        const res = await fetch(`${SB_URL}/rest/v1/plays?id=eq.${encodeURIComponent(r.id)}`, {
+          method: 'PATCH',
+          headers: { ...(await getAuthHeaders()), 'Content-Type': 'application/json', Prefer: 'return=representation' },
+          body: JSON.stringify(body),
+        })
+        if (!res.ok) { let m = `HTTP ${res.status}`; try { m = (await res.json()).message || m } catch {} ; throw new Error(m) }
+        const out = await res.json()
+        // RLS: si la sesión no puede escribir, PostgREST responde 200 con [] (no se actualizó nada).
+        if (!Array.isArray(out) || !out.length) throw new Error('No se actualizó ninguna fila (¿sesión iniciada?)')
+        rows[idx] = out[0]
+        editing = false; draft = null; errors = {}
+        setStatus(`✓ Jugada #${r.seq} guardada`, 'ok')
+        fillTypeFilter(); renderList(); renderDetail()
+      } catch (e) {
+        setStatus('Error al guardar: ' + e.message, 'err')
+      }
+    }
+
+    // ── Detalle izquierdo ───────────────────────────────────────────────────
+    function fieldRow(scope, k, v) {
+      const key = (scope === 'm' ? 'm.' : 'd.') + k
+      const derived = editing && ((scope === 'm' && k === 'yardline_100') || (scope === 'd' && isAbsKey(k)))
+      if (!editing || READ_ONLY.has(k) && scope === 'm' || derived) {
+        return `<div class="field"><div class="f-key">${esc(k)}</div><div class="f-val">${prettyValue(v)}${derived ? ' <span class="f-hint">· auto al guardar</span>' : ''}</div></div>`
+      }
+      const bucket = scope === 'm' ? draft.main : draft.data
+      const text = bucket[k] ?? ''
+      const orig = v
+      const p = parseField(k, text, orig)
+      const changed = p.ok && !same(p.v, orig)
+      const pkind = scope === 'd' ? isPlayerField(k, orig) : null
+      let input
+      if (isSpotField(k, orig)) {
+        // Control equipo + yarda: siempre queda en formato "EQUIPO YARDA".
+        const [tTeam = '', tYard = ''] = text.trim().split(/\s+/)
+        input = `<input type="hidden" data-scope="${scope}" data-k="${esc(k)}" value="${esc(text)}">
+          <div class="spot">
+            <div class="spot-teams">
+              ${teamAbbrs().map(a => `<button type="button" class="spot-team${a === tTeam.toUpperCase() ? ' on' : ''}" data-team="${esc(a)}" style="${a === tTeam.toUpperCase() ? teamStyle(a) : ''}">${esc(a)}</button>`).join('')}
+            </div>
+            <input class="spot-yd" type="number" min="0" max="50" step="1" value="${esc(tYard)}" placeholder="yd">
+            <button type="button" class="spot-clear" title="Dejar en null">×</button>
+          </div>
+          <div class="f-hint">${p.ok ? (p.v ? `${esc(spotText(p.v))}` : 'null') : ''}</div>`
+      } else if (pkind) {
+        input = `<input data-scope="${scope}" data-k="${esc(k)}" list="dl-players" value="${esc(text)}" autocomplete="off"
+                  placeholder="${pkind === 'many' ? '#22, #5 …' : '#número o nombre'}" spellcheck="false">
+                 <div class="f-hint" data-hint="${esc(k)}">${playerHint(k, text, orig)}</div>`
+      } else if (typeof orig === 'boolean') {
+        input = `<select data-scope="${scope}" data-k="${esc(k)}"><option value="true"${text === 'true' ? ' selected' : ''}>true</option><option value="false"${text === 'false' ? ' selected' : ''}>false</option><option value=""${text === '' ? ' selected' : ''}>null</option></select>`
+      } else if (orig && typeof orig === 'object' || text.includes('\n') || text.length > 60) {
+        input = `<textarea data-scope="${scope}" data-k="${esc(k)}" rows="${Math.min(10, text.split('\n').length + 1)}">${esc(text)}</textarea>`
+      } else {
+        input = `<input data-scope="${scope}" data-k="${esc(k)}" value="${esc(text)}" placeholder="null">`
+      }
+      const del = scope === 'd' ? ` <button class="btn" style="padding:1px 6px;font-size:11px;margin-top:4px" data-del="${esc(k)}" title="Quitar campo de play_data">quitar</button>` : ''
+      return `<div class="field${changed ? ' changed' : ''}"><div class="f-key">${esc(k)}${del}</div><div class="f-val">${input}${errors[key] ? `<div class="f-err">${esc(errors[key])}</div>` : ''}</div></div>`
+    }
+
+    function renderDetail() {
+      const el = $('detail')
+      if (!game) { el.innerHTML = '<div class="empty">Selecciona un partido arriba.</div>'; return }
+      const r = rows[idx]
+      if (!r) { el.innerHTML = '<div class="empty">Este partido no tiene jugadas capturadas.</div>'; return }
+      const vis = visibleIdx(), pos = vis.indexOf(idx)
+      const ny = r.net_yards
+      const data = r.play_data || {}
+      const dataKeys = editing ? Object.keys(draft.data).filter(k => draft.data[k] !== undefined) : Object.keys(data)
+      dataKeys.sort()
+
+      el.innerHTML = `
+        <div class="d-head">
+          <span class="d-seq">#${esc(r.seq)}</span>
+          <span class="tag ${esc(r.play_type)}" style="font-size:12px;padding:3px 9px">${esc(r.play_type || '?')}</span>
+          ${data.touchdown ? '<span class="tag td" style="font-size:12px;padding:3px 9px">TOUCHDOWN</span>' : ''}
+          ${isNoPlay(r) ? '<span class="tag noplay" style="font-size:12px;padding:3px 9px">NO PLAY</span>' : ''}
+          <span class="p-team" style="${teamStyle(r.possession)};font-family:var(--mono);font-size:12px;padding:2px 8px">${esc(r.possession || '—')}</span>
+          <div class="d-nav">
+            <button class="btn" id="b-prev" ${pos <= 0 ? 'disabled' : ''}>↑ Anterior</button>
+            <button class="btn" id="b-next" ${pos < 0 || pos >= vis.length - 1 ? 'disabled' : ''}>Siguiente ↓</button>
+            ${editing
+              ? `<button class="btn" id="b-cancel">Descartar</button><button class="btn btn--primary" id="b-save">Guardar…</button>`
+              : `<button class="btn btn--warn" id="b-edit">✎ Editar</button>`}
+          </div>
+        </div>
+        <div class="d-desc">${esc(describe(r))}</div>
+        <div class="cards">
+          <div class="card"><div class="card-l">Cuarto · Reloj</div><div class="card-v">${r.quarter > 4 ? 'OT' + (r.quarter - 4) : 'Q' + esc(r.quarter ?? '?')} · ${esc(fmtClock(r.clock))}</div></div>
+          <div class="card"><div class="card-l">Down & Distance</div><div class="card-v">${esc(fmtDown(r))}</div></div>
+          <div class="card"><div class="card-l">Balón en</div><div class="card-v">${esc(fmtPos(r.field_pos))}</div></div>
+          <div class="card"><div class="card-l">Yardas netas</div><div class="card-v ${ny > 0 ? 'pos' : ny < 0 ? 'neg' : ''}">${ny == null ? '—' : (ny > 0 ? '+' : '') + ny}</div></div>
+          <div class="card"><div class="card-l">Resultado</div><div class="card-v" style="font-size:13px">${esc(r.result ?? '—')}</div></div>
+          <div class="card"><div class="card-l">Marcador (antes)</div><div class="card-v">${esc(game.away?.abreviatura)} ${esc(r.score_away ?? '–')} · ${esc(game.home?.abreviatura)} ${esc(r.score_home ?? '–')}</div></div>
+        </div>
+
+        <div class="sec-title">Columnas de la jugada</div>
+        <div class="fields">${MAIN_KEYS.map(k => fieldRow('m', k, r[k])).join('')}</div>
+
+        <div class="sec-title">Datos de la jugada (play_data) · ${dataKeys.length} campos</div>
+        <div class="fields">${dataKeys.map(k => fieldRow('d', k, data[k])).join('') || '<div class="empty" style="padding:10px">Sin play_data.</div>'}</div>
+        ${editing ? `<datalist id="dl-players">${
+          [r.possession, ...teamAbbrs()].filter((x, i, a) => x && a.indexOf(x) === i && rosterByTeam[x])
+            .flatMap(abbr => rosterByTeam[abbr].map(p => `<option value="${esc(rosterLine(p, abbr))}">${esc([p.nombre, p.apellido].filter(Boolean).join(' '))}${p.position ? ' · ' + esc(p.position) : ''}</option>`)).join('')
+        }</datalist>` : ''}
+        ${editing ? `<div class="add-field"><input id="new-key" placeholder="nuevo_campo"><input id="new-val" placeholder="valor (texto, número, true/false o JSON)"><button class="btn" id="b-add">+ Agregar a play_data</button></div>` : ''}
+
+        <details class="raw"><summary>Ver fila cruda (JSON)</summary><pre>${esc(JSON.stringify(r, null, 2))}</pre></details>
+        <div class="kbd" style="margin-top:18px">Atajos: ↑/↓ o J/K jugada anterior/siguiente · E editar · ⌘/Ctrl+S guardar · Esc descartar</div>`
+
+      $('b-prev').onclick = () => step(-1)
+      $('b-next').onclick = () => step(1)
+      if (editing) {
+        $('b-cancel').onclick = cancelEdit
+        $('b-save').onclick = reviewSave
+        $('b-add').onclick = () => {
+          const k = $('new-key').value.trim(); if (!k) return
+          if (MAIN_KEYS.includes(k)) { setStatus(`"${k}" es columna, no va en play_data`, 'err'); return }
+          draft.data[k] = $('new-val').value
+          renderDetail()
+        }
+        // Control de spot: botón de equipo + número de yarda → "EQUIPO YARDA" en el input oculto.
+        el.querySelectorAll('.spot').forEach(sp => {
+          const hidden = sp.parentElement.querySelector('input[type=hidden][data-scope]')
+          const yd = sp.querySelector('.spot-yd')
+          let team = sp.querySelector('.spot-team.on')?.dataset.team || ''
+          const sync = () => {
+            sp.querySelectorAll('.spot-team').forEach(b => {
+              const on = b.dataset.team === team
+              b.classList.toggle('on', on); b.style.cssText = on ? teamStyle(team) : ''
+            })
+            hidden.value = (team || yd.value !== '') ? `${team || '?'} ${yd.value}`.trim() : ''
+            hidden.dispatchEvent(new Event('input'))
+          }
+          sp.querySelectorAll('.spot-team').forEach(b => b.onclick = () => { team = b.dataset.team; sync(); yd.focus(); yd.select() })
+          yd.addEventListener('input', sync)
+          yd.addEventListener('blur', renderList)
+          sp.querySelector('.spot-clear').onclick = () => { team = ''; yd.value = ''; sync() }
+        })
+        el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { draft.data[b.dataset.del] = undefined; renderDetail(); renderList() })
+        el.querySelectorAll('[data-scope]').forEach(inp => {
+          const handler = () => {
+            const bucket = inp.dataset.scope === 'm' ? draft.main : draft.data
+            bucket[inp.dataset.k] = inp.value
+            const orig = inp.dataset.scope === 'm' ? r[inp.dataset.k] : data[inp.dataset.k]
+            const p = inp.dataset.scope === 'm' ? parseInput(inp.value, orig) : parseField(inp.dataset.k, inp.value, orig)
+            inp.closest('.field').classList.toggle('changed', p.ok && !same(p.v, orig))
+            const hint = inp.parentElement.querySelector('.f-hint')
+            if (hint) {
+              if (isSpotField(inp.dataset.k, orig)) hint.innerHTML = p.ok ? (p.v ? esc(spotText(p.v)) : 'null') : `<span style="color:var(--red)">${esc(p.err)}</span>`
+              else hint.innerHTML = playerHint(inp.dataset.k, inp.value, orig)
+            }
+          }
+          inp.addEventListener('input', handler); inp.addEventListener('change', handler)
+          inp.addEventListener('blur', renderList)
+        })
+      } else {
+        $('b-edit').onclick = startEdit
+      }
+    }
+
+    function cancelEdit() {
+      if (hasChanges() && !confirm('¿Descartar los cambios de esta jugada?')) return
+      editing = false; draft = null; errors = {}; renderDetail(); renderList()
+    }
+
+    // ── Eventos ─────────────────────────────────────────────────────────────
+    $('game-select').addEventListener('change', e => {
+      if (editing && hasChanges() && !confirm('Hay cambios sin guardar. ¿Cambiar de partido de todas formas?')) { e.target.value = game?.id || ''; return }
+      const url = new URL(location.href); url.searchParams.delete('seq'); history.replaceState(null, '', url)
+      openGame(e.target.value, { keepSeq: -1 })
+    })
+    $('plays').addEventListener('click', e => {
+      const p = e.target.closest('.play'); if (p) select(Number(p.dataset.i))
+    })
+    $('search').addEventListener('input', () => renderList())
+    $('type-filter').addEventListener('change', () => renderList())
+    document.addEventListener('keydown', e => {
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { if (editing) { e.preventDefault(); reviewSave() } return }
+      if (e.key === 'Escape') { if ($('modal-root').innerHTML) $('modal-root').innerHTML = ''; else if (editing) cancelEdit(); return }
+      if (typing || !game) return
+      if (e.key === 'ArrowDown' || e.key === 'j') { e.preventDefault(); step(1) }
+      else if (e.key === 'ArrowUp' || e.key === 'k') { e.preventDefault(); step(-1) }
+      else if (e.key === 'e' && !editing) { e.preventDefault(); startEdit() }
+    })
+    window.addEventListener('beforeunload', e => { if (hasChanges()) { e.preventDefault(); e.returnValue = '' } })
+
+    // ── Arranque ────────────────────────────────────────────────────────────
+    ;(async () => {
+      try {
+        await loadGames()
+        const ref = readGameRef()
+        if (ref) {
+          const res = await resolveGameRef(ref, sbFetch)
+          if (res.id) await openGame(res.id)
+          else setStatus(res.message, 'err')
+        }
+      } catch (e) {
+        setStatus('Error al cargar partidos: ' + e.message, 'err')
+        $('game-select').innerHTML = '<option value="">Error al cargar</option>'
+      }
+    })()
+  </script>
+</body>
+</html>

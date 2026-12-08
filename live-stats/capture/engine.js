@@ -92,6 +92,101 @@ export function submitPlayWithSnap(snapState) {
   // See notifyPlaysChanged(), called at the end of renderAddPlay() instead.
 }
 
+// "Rehacer Jugada": replaces an existing play with the one just captured in
+// currentPlay, keeping its play_id, seq and submitted_at (so its place in the
+// game, and the Game CTRL events after it, stay exactly where they were). The
+// plays after it are not touched. snapState is the play's own pre-snap
+// context. net_yards/result are always written (null when the new play has
+// none) so the PATCH never leaves the old play's column values behind.
+export function replacePlayWithCurrent(original, snapState) {
+  const idx = plays.findIndex(p => p.play_id === original.play_id)
+  if (idx < 0) return null
+  const play = _playFromCurrent(snapState, {
+    play_id: original.play_id, seq: original.seq, submitted_at: original.submitted_at,
+  })
+  plays[idx] = play
+  savePlays()
+  syncPlayUpdate(play)
+  resetCurrentPlay()
+  return play
+}
+
+// "Insertar jugada antes": adds the play just captured in currentPlay right
+// before `target`. It takes target's seq and every play from target on moves
+// +1 (locally and in Supabase; there is no unique (game_id, seq) constraint,
+// so the order of the PATCHes doesn't matter). Its submitted_at is 1 ms before
+// target's, so it sits between its neighbours in time too (deriveNextPlayContext
+// / contextBeforePlay compare it against Game CTRL events' occurred_at).
+// Nothing else on the later plays changes (no cascade of down/score).
+export function insertPlayBeforeWithCurrent(target, snapState) {
+  const seq = target.seq
+  const shifted = plays.filter(p => p.seq >= seq)
+  shifted.forEach(p => { p.seq += 1 })
+  const play = _playFromCurrent(snapState, {
+    play_id: generatePlayId(), seq, submitted_at: target.submitted_at - 1,
+  })
+  plays.push(play)
+  plays.sort((a, b) => a.seq - b.seq)
+  _syncSeqFromPlays()
+  savePlays()
+  _syncPlayToSupabase(play)
+  shifted.forEach(p => syncPlayUpdate(p))
+  resetCurrentPlay()
+  return play
+}
+
+// Pre-snap context for a play inserted right before `target`: the state after
+// the play before it (advanced with its own result, like
+// deriveNextPlayContext) plus the Game CTRL events between the two. With no
+// play before it, target's own context.
+export function contextBeforePlay(target) {
+  const prev = plays.filter(p => p.seq < target.seq)
+    .reduce((a, b) => (!a || b.seq > a.seq ? b : a), null)
+  if (!prev) {
+    return {
+      quarter: target.quarter, clock: target.clock, possession: target.possession,
+      field_pos: target.field_pos ? { ...target.field_pos } : null,
+      down: target.down, distance: target.distance,
+      score: { home: target.score_home, away: target.score_away },
+    }
+  }
+  const state = {
+    quarter: prev.quarter, clock: prev.clock, possession: prev.possession,
+    field_pos: { ...prev.field_pos }, down: prev.down, distance: prev.distance,
+    score: { home: prev.score_home, away: prev.score_away },
+  }
+  advanceGameState(state, prev, gameState.teams)
+  applyFlags(state, prev, gameState.teams)
+  gameEvents
+    .filter(e => e.occurred_at > prev.submitted_at && e.occurred_at < target.submitted_at)
+    .sort((a, b) => a.occurred_at - b.occurred_at)
+    .forEach(ev => _applyGameCtrlEventToState(state, ev))
+  return state
+}
+
+// Play object from currentPlay + a pre-snap snapshot, for redo/insert.
+// net_yards/result are always present (null when the new play has none) so a
+// PATCH never leaves an old play's column values behind.
+function _playFromCurrent(snapState, ids) {
+  const playObj = {
+    net_yards: null,
+    result:    null,
+    ...currentPlay,
+    quarter:      snapState.quarter,
+    clock:        snapState.clock,
+    possession:   snapState.possession,
+    field_pos:    snapState.field_pos,
+    down:         snapState.down,
+    distance:     snapState.distance,
+    teams:        gameState.teams,
+    ...ids,
+    score_home:   snapState.score_home,
+    score_away:   snapState.score_away,
+    yardline_100: calcYardline100(gameState.teams, snapState.possession, snapState.field_pos),
+  }
+  return { ...playObj, ..._calcAllAbsYards(playObj, gameState.teams) }
+}
+
 export function addPlay(playObj) {
   const play = { ...playObj, seq: gameState.seq++ }
   plays.push(play)
@@ -447,8 +542,12 @@ export const RESULT_OPTIONS = {
     { key: 'safety',  label: 'Safety',        kbd: 'S', color: '--red'    },
   ],
 }
-// Backward-compat alias — wizard.js imports RESULT_OPTIONS.RUSH until updated
-RESULT_OPTIONS.RUSH = RESULT_OPTIONS.STANDARD
+// The RUSH play's own result: STANDARD plus Kneel (QB kneel-down). Only here —
+// fumble/return/PASS-complete results keep using STANDARD without it.
+RESULT_OPTIONS.RUSH = [
+  ...RESULT_OPTIONS.STANDARD,
+  { key: 'kneel',   label: 'Kneel',         kbd: 'K', color: '--purple' },
+]
 
 // Receiving team's choice when a kickoff goes out of bounds (NCAA foul on
 // the kicking team) — operator picks manually, never auto-selected.
@@ -666,6 +765,12 @@ export const RESULT_BRANCHES = {
         config: { stateKey: 'at' } },
     ],
     eop: [
+      { id: 'at', label: 'AT', component: 'AT',
+        config: { stateKey: 'at' } },
+    ],
+    // QB kneel-down: only where he went down. Counts as an ordinary rush
+    // (attempt + yards, usually negative), like an NCAA kneel.
+    kneel: [
       { id: 'at', label: 'AT', component: 'AT',
         config: { stateKey: 'at' } },
     ],

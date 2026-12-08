@@ -1,4 +1,4 @@
-import { setPlayField, resetCurrentPlay, getRoster, submitPlayWithSnap, currentPlay, plays, savePlays, syncPlayUpdate, notifyPlaysChanged, RESULT_OPTIONS, RESULT_BRANCHES, FUMBLE_RESULT_BRANCHES, FUMBLE_2_RESULT_BRANCHES, PASS_RESULT_OPTIONS, PASS_RESULT_BRANCHES, RETURN_RESULT_BRANCHES, PENALTY_RESULT_OPTIONS, PENALTY_DOWN_RESULT_OPTIONS, PENALTY_RESULT_BRANCHES, PENALTIES_LIST, KICK_TYPE_OPTIONS, KICKOFF_RESULT_OPTIONS, FG_RESULT_OPTIONS, FG_MISS_OPTIONS, FG_RETURN_RESULT_OPTIONS, KICK_TYPE_BRANCHES, KICKOFF_RESULT_BRANCHES, FG_RESULT_BRANCHES, FG_BLOCKED_RETURN_BRANCHES, KICK_RETURN_RESULT_BRANCHES, FG_RET_RESULT_BRANCHES, PAT_TYPE_OPTIONS, PAT_KICK_RESULT_OPTIONS, PAT_BLOCK_RESULT_OPTIONS, PAT_TYPE_BRANCHES, PAT_KICK_RESULT_BRANCHES, PUNT_RESULT_OPTIONS, PUNT_RESULT_BRANCHES, PUNT_MUFF_RESULT_BRANCHES, PUNT_BLOCK_RETURN_BRANCHES, PUNT_RETURN_RESULT_BRANCHES, PUNT_BLOCK_RET_RESULT_BRANCHES, SNAP_FUMBLE_RECOVERY_BRANCHES, SNAP_FUMBLE_RESULT_BRANCHES, PUNT_BAD_SNAP_RECOVERY_BRANCHES, PUNT_BAD_SNAP_RESULT_BRANCHES, FG_BAD_SNAP_RECOVERY_BRANCHES, FG_BAD_SNAP_RESULT_BRANCHES, PAT_BAD_SNAP_RECOVERY_BRANCHES, PAT_BAD_SNAP_RESULT_BRANCHES, parseATInput, isTouchdown, calcNetYards, gameState, formatPlay, deriveNextPlayContext, applyGameCtrl, GAME_CTRL_OPTIONS, playerShortLabel } from './engine.js'
+import { setPlayField, resetCurrentPlay, getRoster, submitPlayWithSnap, replacePlayWithCurrent, insertPlayBeforeWithCurrent, contextBeforePlay, currentPlay,plays, savePlays, syncPlayUpdate, notifyPlaysChanged, RESULT_OPTIONS, RESULT_BRANCHES, FUMBLE_RESULT_BRANCHES, FUMBLE_2_RESULT_BRANCHES, PASS_RESULT_OPTIONS, PASS_RESULT_BRANCHES, RETURN_RESULT_BRANCHES, PENALTY_RESULT_OPTIONS, PENALTY_DOWN_RESULT_OPTIONS, PENALTY_RESULT_BRANCHES, PENALTIES_LIST, KICK_TYPE_OPTIONS, KICKOFF_RESULT_OPTIONS, FG_RESULT_OPTIONS, FG_MISS_OPTIONS, FG_RETURN_RESULT_OPTIONS, KICK_TYPE_BRANCHES, KICKOFF_RESULT_BRANCHES, FG_RESULT_BRANCHES, FG_BLOCKED_RETURN_BRANCHES, KICK_RETURN_RESULT_BRANCHES, FG_RET_RESULT_BRANCHES, PAT_TYPE_OPTIONS, PAT_KICK_RESULT_OPTIONS, PAT_BLOCK_RESULT_OPTIONS, PAT_TYPE_BRANCHES, PAT_KICK_RESULT_BRANCHES, PUNT_RESULT_OPTIONS, PUNT_RESULT_BRANCHES, PUNT_MUFF_RESULT_BRANCHES, PUNT_BLOCK_RETURN_BRANCHES, PUNT_RETURN_RESULT_BRANCHES, PUNT_BLOCK_RET_RESULT_BRANCHES, SNAP_FUMBLE_RECOVERY_BRANCHES, SNAP_FUMBLE_RESULT_BRANCHES, PUNT_BAD_SNAP_RECOVERY_BRANCHES, PUNT_BAD_SNAP_RESULT_BRANCHES, FG_BAD_SNAP_RECOVERY_BRANCHES, FG_BAD_SNAP_RESULT_BRANCHES, PAT_BAD_SNAP_RECOVERY_BRANCHES, PAT_BAD_SNAP_RESULT_BRANCHES, parseATInput, isTouchdown, calcNetYards, gameState, formatPlay, deriveNextPlayContext, applyGameCtrl, GAME_CTRL_OPTIONS, playerShortLabel } from './engine.js'
 import { flagOutcome, flagEnforcement, playTouchdown } from '../../shared/stats-lib.js'
 
 // ── Keyboard context system ───────────────────────────────────────────────────
@@ -70,7 +70,7 @@ document.addEventListener('keydown', (e) => {
     return
   }
 
-  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return
 
   const key = e.key.toLowerCase()
   const fn = KEYBOARD_CONTEXTS[activeContext]?.[key]
@@ -176,6 +176,16 @@ let editDirty     = false  // some step value changed (see _onEditStepComplete)
 let editSteps     = []
 let editCursor    = -1
 
+// ── Rewrite-mode state ("Rehacer Jugada" / "Insertar jugada antes") ───────────
+// { mode: 'redo' | 'insert', play }: `play` is the play being recaptured from
+// scratch (redo) or the one the new play goes in front of (insert). While set,
+// gameState holds the pre-snap context of the play being captured (so every
+// step widget sees its possession/field position) and _confirmSubmit
+// replaces/inserts instead of adding at the end. renderAddPlay() clears it and
+// re-derives gameState from history, so any cancel path simply aborts and
+// leaves the game untouched.
+let _rewrite = null
+
 const RESULT_STEP_IDS = [
   'result', 'fumble_result', 'fumble_2_result',
   'pass_result', 'return_result', 'penalty_result',
@@ -278,6 +288,7 @@ function resolveBranchSteps(stepId, value, playType, possession) {
 // ── Public API ────────────────────────────────────────────────────────────────
 
 export function renderAddPlay() {
+  _rewrite = null
   steps = []
   currentStepIdx = 0
   resetCurrentPlay()
@@ -468,7 +479,7 @@ function _onEditFlagStep(idx) {
 
 function _renderEditSummary() {
   _setContext('EDIT_SUMMARY')
-  KEYBOARD_CONTEXTS.EDIT_SUMMARY = { Escape: () => _cancelEdit(), Enter: () => _saveEdit() }
+  KEYBOARD_CONTEXTS.EDIT_SUMMARY = { Escape: () => _cancelEdit(), Enter: () => _saveEdit(), r: () => _startRedo(), i: () => _startInsert() }
 
   const quarters = ['Q1', 'Q2', 'Q3', 'Q4', 'OT']
   const qOpts = quarters.map(q => {
@@ -513,6 +524,8 @@ function _renderEditSummary() {
 
       <div class="submit-actions">
         <button class="submit-btn submit-btn--confirm" id="edit-save">Guardar <span class="submit-kbd">↵</span></button>
+        <button class="submit-btn submit-btn--note" id="edit-redo" title="Captura esta jugada otra vez desde cero, con su mismo contexto. Las jugadas siguientes no cambian.">Rehacer Jugada <span class="submit-kbd">R</span></button>
+        <button class="submit-btn submit-btn--note" id="edit-insert" title="Captura una jugada que faltó, justo antes de esta. Esta jugada y las siguientes suben +1 en la secuencia.">Insertar antes <span class="submit-kbd">I</span></button>
         <button class="submit-btn submit-btn--cancel" id="edit-cancel">Cancelar <span class="submit-kbd">Esc</span></button>
       </div>
     </div>
@@ -522,7 +535,105 @@ function _renderEditSummary() {
     btn.addEventListener('click', () => _openEditStep(parseInt(btn.dataset.idx, 10)))
   })
   document.getElementById('edit-save').addEventListener('click', _saveEdit)
+  document.getElementById('edit-redo').addEventListener('click', _startRedo)
+  document.getElementById('edit-insert').addEventListener('click', _startInsert)
   document.getElementById('edit-cancel').addEventListener('click', _cancelEdit)
+}
+
+// "Rehacer Jugada": recapture the play being edited from scratch (any play
+// type) with the normal wizard, starting from its own context as shown in the
+// edit summary (clock/quarter/down/distance/field pos/possession, including
+// any change typed there but not saved). On submit it replaces that play in
+// place (same play_id/seq); the plays after it are not modified.
+function _startRedo() {
+  const original = editOriginal
+  if (!original) return
+  const ctx = { ...editContext }
+  const fpRaw  = document.getElementById('es-fp')?.value.trim().split(/\s+/) ?? []
+  const fpYard = parseInt(fpRaw[1])
+  const qRaw   = document.getElementById('es-quarter')?.value
+  if (document.getElementById('es-clock')) ctx.clock = document.getElementById('es-clock').value
+  if (qRaw != null) ctx.quarter = isNaN(parseInt(qRaw)) ? qRaw : parseInt(qRaw)
+  if (fpRaw[0]) ctx.field_pos = { team: fpRaw[0], yard: isNaN(fpYard) ? ctx.field_pos?.yard : fpYard }
+  if (document.getElementById('es-poss')) ctx.possession = document.getElementById('es-poss').value
+  const dn = document.getElementById('es-down')?.value
+  const ds = document.getElementById('es-dist')?.value
+  if (dn != null) ctx.down = parseInt(dn) || 0
+  if (ds != null) ctx.distance = parseInt(ds) || 0
+
+  _exitEditMode()
+  _rewrite = { mode: 'redo', play: original }
+  _setRewriteContext({ ...ctx, score: { home: original.score_home, away: original.score_away } })
+  _renderRewriteStart()
+}
+
+// "Insertar antes": capture a missing play right before the one being edited.
+// Its context defaults to the state after the play before it (plus any Game
+// CTRL in between) and can be corrected on the start screen. On submit it
+// takes this play's seq and this play and all later ones move +1.
+function _startInsert() {
+  const target = editOriginal
+  if (!target) return
+  _exitEditMode()
+  _rewrite = { mode: 'insert', play: target }
+  _setRewriteContext(contextBeforePlay(target))
+  _renderRewriteStart()
+}
+
+function _setRewriteContext(ctx) {
+  gameState.quarter    = ctx.quarter
+  gameState.clock      = ctx.clock
+  gameState.possession = ctx.possession
+  gameState.field_pos  = ctx.field_pos ? { ...ctx.field_pos } : null
+  gameState.down       = ctx.down
+  gameState.distance   = ctx.distance
+  if (ctx.score?.home != null) gameState.score.home = ctx.score.home
+  if (ctx.score?.away != null) gameState.score.away = ctx.score.away
+}
+
+// Context inputs on the rewrite start screen → gameState (read when a play
+// type is picked, so the whole wizard uses the corrected context).
+function _readRewriteContextInputs() {
+  const el = id => document.getElementById(id)
+  if (!el('rw-clock')) return
+  const fpRaw  = el('rw-fp').value.trim().split(/\s+/)
+  const fpYard = parseInt(fpRaw[1])
+  const qRaw   = el('rw-quarter').value
+  gameState.clock      = el('rw-clock').value
+  gameState.quarter    = isNaN(parseInt(qRaw)) ? qRaw : parseInt(qRaw)
+  if (fpRaw[0]) gameState.field_pos = { team: fpRaw[0], yard: isNaN(fpYard) ? gameState.field_pos?.yard : fpYard }
+  gameState.possession = el('rw-poss').value
+  gameState.down       = parseInt(el('rw-down').value) || 0
+  gameState.distance   = parseInt(el('rw-dist').value) || 0
+}
+
+// Play-type grid for redo/insert (no Game CTRL / Comment: those are not plays).
+function _renderRewriteStart() {
+  steps = []
+  currentStepIdx = 0
+  resetCurrentPlay()
+  if (_rewrite.mode === 'redo' && _rewrite.play.note) setPlayField('note', _rewrite.play.note)
+  _setContext('ADD_PLAY')
+  KEYBOARD_CONTEXTS.ADD_PLAY = {
+    r: () => _onPlayTypeSelected('RUSH'),
+    p: () => _onPlayTypeSelected('PASS'),
+    e: () => _onPlayTypeSelected('PENALTY'),
+    u: () => _onPlayTypeSelected('PUNT'),
+    k: () => _onPlayTypeSelected('KICK'),
+    a: () => _onPlayTypeSelected('PAT_TRY'),
+    s: () => _onPlayTypeSelected('SNAP_FUMBLE'),
+    Escape: () => renderAddPlay(),
+  }
+  _renderProgress()
+  _renderPlayGrid()
+  // HUD shows the context of the play being captured.
+  notifyPlaysChanged()
+}
+
+// First step of the wizard → back to the start: the redo/insert grid or the normal one.
+function _backToStart() {
+  if (_rewrite) _renderRewriteStart()
+  else renderAddPlay()
 }
 
 function _saveEdit() {
@@ -1222,11 +1333,37 @@ export function renderPenaltyCodeField(config) {
 function _renderPlayGrid() {
   // Game CTRL stays enabled even after end_game (e.g. to fix the score via
   // Set Score) — only play-capture buttons are locked out.
-  const locked = gameState.ended
+  const rw = _rewrite
+  const locked = gameState.ended && !rw
+  const buttons = rw ? BUTTONS.filter(b => b.type !== 'GAME_CTRL' && b.type !== 'COMMENT') : BUTTONS
+  const _esc = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  let header = '<div class="wizard-area__title">Select Play Type</div>'
+  if (rw) {
+    const fp = gameState.field_pos ? `${gameState.field_pos.team} ${gameState.field_pos.yard}` : ''
+    const qOpts = [1, 2, 3, 4, 'OT'].map(q =>
+      `<option value="${q}" ${String(gameState.quarter) === String(q) ? 'selected' : ''}>${q === 'OT' ? 'OT' : 'Q' + q}</option>`).join('')
+    const teamOpts = [gameState.teams.home.name, gameState.teams.away.name].map(t =>
+      `<option value="${_esc(t)}" ${gameState.possession === t ? 'selected' : ''}>${_esc(t)}</option>`).join('')
+    const title = rw.mode === 'redo'
+      ? `Rehacer Jugada #${rw.play.seq}`
+      : `Insertar jugada antes de #${rw.play.seq} <span style="color:var(--text2);font-weight:400">· será la #${rw.play.seq}; las siguientes suben +1</span>`
+    const ref = rw.mode === 'redo' ? 'Antes' : `#${rw.play.seq}`
+    header = `
+      <div class="wizard-area__title">${title}</div>
+      <div class="wizard-area__title" style="color:var(--text2);font-weight:400">${ref}: ${_esc(formatPlay(rw.play))}</div>
+      <div class="edit-summary__context">
+        <div class="edit-field"><label>Clock</label><input class="edit-input" id="rw-clock" value="${_esc(gameState.clock)}"></div>
+        <div class="edit-field"><label>Quarter</label><select class="edit-input" id="rw-quarter">${qOpts}</select></div>
+        <div class="edit-field"><label>Field Pos</label><input class="edit-input" id="rw-fp" value="${_esc(fp)}"></div>
+        <div class="edit-field"><label>Possession</label><select class="edit-input" id="rw-poss">${teamOpts}</select></div>
+        <div class="edit-field"><label>Down</label><input class="edit-input" type="number" id="rw-down" min="0" max="4" value="${gameState.down ?? ''}"></div>
+        <div class="edit-field"><label>Distance</label><input class="edit-input" type="number" id="rw-dist" min="0" max="99" value="${gameState.distance ?? ''}"></div>
+      </div>`
+  }
   _container().innerHTML = `
-    <div class="wizard-area__title">Select Play Type</div>
+    ${header}
     <div class="play-grid">
-      ${BUTTONS.map(btn => {
+      ${buttons.map(btn => {
         const disabled = btn.disabled || (locked && btn.type !== 'GAME_CTRL')
         return `
         <button class="play-btn${disabled ? ' play-btn--disabled' : ''}"
@@ -1237,16 +1374,23 @@ function _renderPlayGrid() {
       `
       }).join('')}
     </div>
+    ${rw ? `<div class="submit-actions"><button class="submit-btn submit-btn--cancel" id="redo-cancel">Cancelar <span class="submit-kbd">Esc</span></button></div>` : ''}
   `
   _container().querySelectorAll('.play-btn:not([disabled])').forEach(btn => {
     btn.addEventListener('click', () => _onPlayTypeSelected(btn.dataset.type))
+  })
+  document.getElementById('redo-cancel')?.addEventListener('click', () => renderAddPlay())
+  // Enter in a context field just leaves it, so the play-type keys work again.
+  _container().querySelectorAll('.edit-summary__context .edit-input').forEach(inp => {
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); inp.blur() } })
   })
 }
 
 function _onPlayTypeSelected(type) {
   // Comment is not a play type: it writes a note on the last captured play.
   if (type === 'COMMENT') { _renderCommentScreen(); return }
-  if (gameState.ended && type !== 'GAME_CTRL') return
+  if (gameState.ended && type !== 'GAME_CTRL' && !_rewrite) return
+  if (_rewrite) { _readRewriteContextInputs(); notifyPlaysChanged() }
   console.log('Play selected:', type)
   setPlayField('play_type', type)
 
@@ -2033,7 +2177,7 @@ function _renderSubmit(preview) {
           placeholder="Nota: qué falta o qué revisar después…" autocomplete="off">${_escAttr(existingNote)}</textarea>
       </div>
       <div class="submit-actions">
-        <button class="submit-btn submit-btn--confirm" id="btn-submit">Submit <span class="submit-kbd">↵</span></button>
+        <button class="submit-btn submit-btn--confirm" id="btn-submit">${_rewrite?.mode === 'redo' ? `Reemplazar #${_rewrite.play.seq}` : _rewrite ? `Insertar como #${_rewrite.play.seq}` : 'Submit'} <span class="submit-kbd">↵</span></button>
         <button class="submit-btn submit-btn--note" id="btn-note">Nota <span class="submit-kbd">N</span></button>
         <button class="submit-btn submit-btn--penalty" id="btn-penalty">Penalty <span class="submit-kbd">E</span></button>
         <button class="submit-btn submit-btn--cancel" id="btn-cancel">Cancel <span class="submit-kbd">Esc</span></button>
@@ -2379,7 +2523,15 @@ function _confirmSubmit(previewPlay) {
     score_away: gameState.score.away,
   }
 
-  submitPlayWithSnap(snapState)
+  if (_rewrite?.mode === 'redo') {
+    // Rehacer Jugada: overwrite the play in place; the plays after it are untouched.
+    replacePlayWithCurrent(_rewrite.play, snapState)
+  } else if (_rewrite?.mode === 'insert') {
+    // Insertar antes: new play takes target's seq; target and later plays +1.
+    insertPlayBeforeWithCurrent(_rewrite.play, snapState)
+  } else {
+    submitPlayWithSnap(snapState)
+  }
   renderAddPlay()
 }
 
@@ -2392,7 +2544,7 @@ function goBack() {
   // while editing, so falling through would wrongly bounce to renderAddPlay().
   if (editMode) { editCursor = -1; _renderEditSummary(); return }
   if (_flagMode) { _flagGoBack(); return }
-  if (currentStepIdx <= 1) { renderAddPlay(); return }
+  if (currentStepIdx <= 1) { _backToStart(); return }
   const backIdx = currentStepIdx - 1
   steps.slice(backIdx).forEach(s => { s.value = null; setPlayField(s.id, undefined) })
   currentStepIdx = backIdx
@@ -2428,7 +2580,7 @@ function _renderProgress() {
   el.querySelectorAll('.progress-step--done[data-step]').forEach(btn => {
     btn.addEventListener('click', () => {
       const idx = parseInt(btn.dataset.step, 10)
-      if (idx === 0) { renderAddPlay(); return }
+      if (idx === 0) { _backToStart(); return }
       steps.slice(idx).forEach(s => { s.value = null; setPlayField(s.id, undefined) })
       currentStepIdx = idx
       _renderProgress()
